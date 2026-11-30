@@ -31,7 +31,8 @@ Em *Compute → Instances → Create instance*:
 
 - **Image:** Canonical Ubuntu 24.04 (aarch64).
 - **Shape:** `VM.Standard.A1.Flex` (Ampere), com até **4 OCPUs e 24 GB** no Always Free.
-  - Se aparecer *Out of capacity*, tente outro *availability domain* ou tente de novo mais tarde.
+  - Se aparecer *Out of capacity*, tente outro *availability domain* ou tente de novo mais tarde. A conta grátis pode ficar dias sem capacidade em São Paulo.
+  - **Alternativa:** `VM.Standard.E2.1.Micro` (AMD, 1/8 OCPU, 1 GB), também Always Free e quase sempre disponível, com a imagem Ubuntu 24.04 **Minimal** (x86_64). Aguenta a Balancia com 2 GB de swap (passo 3.3). Para migrar depois para a A1, siga o plano de fuga no fim deste roteiro.
 - **Boot volume:** até 200 GB no Always Free. 100 GB é suficiente.
 - **SSH:** cole a sua chave pública. Se ainda não tiver uma, gere no WSL com `ssh-keygen -t ed25519` e use o conteúdo de `~/.ssh/id_ed25519.pub`.
 - **IP público:** depois de criar, em *Attached VNICs → IPv4 Addresses*, troque o IP efêmero por um **Reserved public IP**. Assim o IP não muda se a VM for recriada. Confira se ele aparece como Always Free.
@@ -81,13 +82,21 @@ sudo iptables-restore < /etc/iptables/rules.v4
 sudo iptables -L INPUT -n --line-numbers
 ```
 
+**3.3. Swap (obrigatório na micro, opcional na A1):**
+
+```bash
+sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
+echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+echo 'vm.swappiness=10' | sudo tee /etc/sysctl.d/99-swap.conf && sudo sysctl -p /etc/sysctl.d/99-swap.conf
+```
+
 Não use `ufw` junto com essas regras. Lembre também que portas publicadas pelo Docker passam por cima do firewall do sistema. Por isso só o Caddy publica portas.
 
 ## 4. Proteger o servidor
 
 ```bash
 sudo apt update && sudo apt full-upgrade -y
-sudo apt install -y fail2ban unattended-upgrades git age
+sudo apt install -y nano cron fail2ban unattended-upgrades git age curl ca-certificates
 sudo timedatectl set-timezone UTC
 ```
 
@@ -122,12 +131,13 @@ sudo usermod -aG docker ubuntu
 
 Saia e entre de novo no SSH. Atenção: estar no grupo `docker` equivale a ter acesso de root. Proteja bem a chave SSH.
 
-**rclone:** a versão do `apt` é antiga. Instale o pacote oficial para ARM:
+**rclone:** a versão do `apt` é antiga. Instale o pacote oficial da arquitetura da VM (`arm64` na A1, `amd64` na micro):
 
 ```bash
-curl -fLO https://downloads.rclone.org/rclone-current-linux-arm64.deb
-sudo apt install ./rclone-current-linux-arm64.deb
-rm rclone-current-linux-arm64.deb
+ARQ=$(dpkg --print-architecture)
+curl -fLO https://downloads.rclone.org/rclone-current-linux-$ARQ.deb
+sudo apt install ./rclone-current-linux-$ARQ.deb
+rm rclone-current-linux-$ARQ.deb
 rclone version
 ```
 
@@ -167,37 +177,37 @@ Use só o domínio principal, sem `www`: o `CORS_ORIGINS` do passo 8 só lista o
 
 Crie `/srv/financas/.env` com `chmod 600`. **Use segredos novos.** Nunca reaproveite os do desenvolvimento.
 
-Para gerar os segredos, rode na VM:
+Gere o arquivo direto na VM. Os segredos são criados ali e vão para o arquivo sem aparecer na tela; a API key do Resend (passo 9, faça antes) é pedida sem eco:
 
 ```bash
-python3 -c "import secrets; print(secrets.token_urlsafe(64))"
-python3 -c "import secrets; print(secrets.token_urlsafe(32))"
-docker run --rm python:3.15-slim sh -c "pip -q install cryptography && python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'"
-```
-
-Use o primeiro para `SECRET_KEY`, o segundo para `POSTGRES_PASSWORD` e o terceiro para `TOTP_CHAVE`. Depois preencha o arquivo:
-
-```
+cd /srv/financas
+read -rsp 'API key do Resend: ' RESEND; echo
+umask 077
+cat > .env <<EOF
 POSTGRES_USER=financas
-POSTGRES_PASSWORD=<gerado>
+POSTGRES_PASSWORD=$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')
 POSTGRES_DB=financas
 
 AMBIENTE=producao
 PROXIES_CONFIAVEIS=["172.30.0.10"]
 COOKIE_SECURE=true
-SECRET_KEY=<gerado>
-TOTP_CHAVE=<gerado>
+SECRET_KEY=$(python3 -c 'import secrets; print(secrets.token_urlsafe(64))')
+TOTP_CHAVE=$(python3 -c 'import base64, os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())')
 CORS_ORIGINS=["https://balancia.com.br"]
 
 SMTP_HOST=smtp.resend.com
 SMTP_PORTA=587
 SMTP_SEGURANCA=starttls
 SMTP_USUARIO=resend
-SMTP_SENHA=<API key do Resend>
+SMTP_SENHA=$RESEND
 EMAIL_REMETENTE=Balancia <nao-responda@balancia.com.br>
 
 FRONT_URL=https://balancia.com.br
+EOF
+unset RESEND
 ```
+
+A `TOTP_CHAVE` é uma chave Fernet: 32 bytes aleatórios em base64, o mesmo que `Fernet.generate_key()`.
 
 - **Guarde uma cópia deste arquivo fora do servidor**, num gerenciador de senhas. Sem a mesma `TOTP_CHAVE`, um backup restaurado perde o 2FA de todo mundo. Sem a mesma `SECRET_KEY`, só os tokens CSRF mudam.
 - `PROXIES_CONFIAVEIS` é o IP fixo do Caddy (`deploy/proxy/docker-compose.yml`). **Nunca** use a rede inteira nem `*`.
