@@ -226,6 +226,17 @@ async def login(
             _avisar_bloqueio(usuario)
         raise HTTPException(status_code=401, detail="E-mail ou senha inválidos.")
 
+    if not usuario.email_verificado:
+        reenviado = await _enviar_verificacao(db, usuario)
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "codigo": "email_nao_verificado",
+                "mensagem": "Confirme seu e-mail para entrar.",
+                "reenviado": reenviado,
+            },
+        )
+
     if usuario.dois_fatores:
         token, token_hash = gerar_token()
         db.add(
