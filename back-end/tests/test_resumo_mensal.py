@@ -3,7 +3,15 @@ from datetime import datetime, timezone
 
 import pytest
 
-from apoio import cadastrar, corpo_html, corpo_texto, login, marcar_verificado, obter_csrf
+from apoio import (
+    cadastrar,
+    corpo_html,
+    corpo_texto,
+    logado_sem_verificacao,
+    login,
+    marcar_verificado,
+    obter_csrf,
+)
 
 AGORA = datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc)
 
@@ -214,8 +222,7 @@ async def test_preferencia_desligada_nao_envia(logado, caixa, db):
 
 
 async def test_email_nao_verificado_nao_recebe(client, caixa, db):
-    await cadastrar(client)
-    await login(client)
+    await logado_sem_verificacao(client)
     await _transacao(client, "100.00", "2026-11-15T12:00:00-03:00")
     await caixa.esvaziar()
 

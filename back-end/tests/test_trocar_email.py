@@ -7,6 +7,7 @@ from apoio import (
     cadastrar,
     corpo_texto,
     criar_cliente,
+    logado_sem_verificacao,
     login,
     marcar_verificado,
     obter_csrf,
@@ -126,8 +127,7 @@ async def test_novo_email_igual_ao_atual_responde_400(logado):
 
 
 async def test_sem_email_verificado_o_antigo_nao_recebe_aviso(client, caixa):
-    await cadastrar(client)
-    await login(client)
+    await logado_sem_verificacao(client)
     await caixa.esvaziar()
 
     assert (await _pedir(client)).status_code == 202

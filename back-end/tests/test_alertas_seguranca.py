@@ -7,6 +7,7 @@ from apoio import (
     cadastrar,
     corpo_texto,
     criar_cliente,
+    logado_sem_verificacao,
     login,
     marcar_verificado,
     obter_csrf,
@@ -61,8 +62,7 @@ async def test_login_nao_envia_email(client, caixa):
 
 
 async def test_alerta_nao_vai_para_email_nao_verificado(client, caixa):
-    await cadastrar(client)
-    await login(client)
+    await logado_sem_verificacao(client)
     await caixa.esvaziar()
 
     resposta = await _post_csrf(

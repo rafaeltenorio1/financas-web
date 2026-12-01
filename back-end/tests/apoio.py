@@ -21,11 +21,13 @@ async def criar_cliente(origem: str | None = ORIGEM_FRONT):
         yield c
 
 
-async def cadastrar(client, email="ana@example.com", senha=SENHA_PADRAO, nome="Ana"):
+async def cadastrar(client, email="ana@example.com", senha=SENHA_PADRAO, nome="Ana", verificado=True):
     resposta = await client.post(
         "/auth/register", json={"nome": nome, "email": email, "senha": senha}
     )
     assert resposta.status_code == 202, resposta.text
+    if verificado:
+        await marcar_verificado(email)
     return resposta.json()
 
 
@@ -121,7 +123,7 @@ def corpo_html(mensagem) -> str:
     return mensagem.get_body(preferencelist=("html",)).get_content()
 
 
-async def marcar_verificado(email="ana@example.com"):
+async def marcar_verificado(email="ana@example.com", verificado=True):
     import database
     from sqlalchemy import func, update
 
@@ -129,6 +131,15 @@ async def marcar_verificado(email="ana@example.com"):
 
     async with database.SessionLocal() as db:
         await db.execute(
-            update(Usuario).where(Usuario.email == email).values(email_verificado_em=func.now())
+            update(Usuario)
+            .where(Usuario.email == email)
+            .values(email_verificado_em=func.now() if verificado else None)
         )
         await db.commit()
+
+
+async def logado_sem_verificacao(client, email="ana@example.com"):
+    await cadastrar(client, email=email)
+    resposta = await login(client, email=email)
+    assert resposta.status_code == 200, resposta.text
+    await marcar_verificado(email, verificado=False)

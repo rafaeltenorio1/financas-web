@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select, update
 
-from apoio import cadastrar, corpo_html, corpo_texto, criar_cliente, login, obter_csrf
+from apoio import cadastrar, corpo_html, corpo_texto, criar_cliente, login, marcar_verificado, obter_csrf
 
 
 async def _verificar(client, token):
@@ -99,6 +99,8 @@ async def test_get_nao_verifica(client, caixa):
 async def test_reenviar_respeita_o_intervalo(logado, caixa, db):
     from utils.config import settings
 
+    await marcar_verificado(verificado=False)
+
     await caixa.esvaziar()
 
     resposta = await _reenviar(logado)
@@ -114,6 +116,8 @@ async def test_reenviar_respeita_o_intervalo(logado, caixa, db):
 
 async def test_reenviar_invalida_o_link_anterior(logado, caixa, db):
     from utils.config import settings
+
+    await marcar_verificado(verificado=False)
 
     antigo = await caixa.token_enviado("ana@example.com")
     await _envelhecer_tokens(db, settings.TOKEN_INTERVALO_ENVIO_MIN)

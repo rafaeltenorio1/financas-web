@@ -8,6 +8,7 @@ from apoio import (
     corpo_html,
     corpo_texto,
     criar_cliente,
+    logado_sem_verificacao,
     login,
     marcar_verificado,
     obter_csrf,
@@ -204,8 +205,7 @@ async def test_conta_paga_para_de_avisar(logado, caixa, db):
 
 
 async def test_email_nao_verificado_nao_recebe(client, caixa, db):
-    await cadastrar(client)
-    await login(client)
+    await logado_sem_verificacao(client)
     await _conta(client, "2026-11-22")
     await caixa.esvaziar()
 
