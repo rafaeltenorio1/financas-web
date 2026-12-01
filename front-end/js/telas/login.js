@@ -4,7 +4,7 @@ import { el, icone, mensagem, ocupado } from "../dom.js";
 import { definirUsuario } from "../sessao.js";
 import { mensagemParaProximaTela } from "../app.js";
 import { tremer } from "../movimento.js";
-import { telaAuth, selo, campo, campoSenha, marcarErro, destinoSeguro } from "./auth-comum.js";
+import { telaAuth, selo, campo, campoSenha, marcarErro, destinoSeguro, cartaoDeResultado } from "./auth-comum.js";
 
 const EMAIL_VALIDO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MODOS = {
@@ -124,6 +124,26 @@ export async function montar(raiz, { parametros, navegar }) {
     codigo.entrada.focus();
   }
 
+  function irParaConfirmarEmail(endereco, reenviado) {
+    const voltarAoLogin = el("button", { class: "btn btn-secundario btn-bloco", type: "button", texto: "Voltar para entrar" });
+    const cartao = cartaoDeResultado({
+      simbolo: "email",
+      titulo: "Confirme seu e-mail",
+      texto: reenviado ? "Para entrar, confirme seu e-mail. Acabamos de enviar um novo link para" : "Para entrar, confirme seu e-mail. O link já foi enviado há poucos minutos para",
+      destaque: endereco,
+      aviso: el("p", { class: "auth-sub", texto: "Abra o e-mail, toque no link e depois entre de novo. Não achou? Olhe a caixa de spam." }),
+      acoes: [voltarAoLogin],
+    });
+    voltarAoLogin.addEventListener("click", () => {
+      cartao.remove();
+      irParaSenha("erro", "");
+    });
+    mensagem(avisoSenha, "erro", "");
+    etapaSenha.hidden = true;
+    etapaSenha.after(cartao);
+    cartao.querySelector("h1").focus();
+  }
+
   function concluir(usuario) {
     definirUsuario(usuario);
     navegar(destino, { substituir: true });
@@ -159,6 +179,9 @@ export async function montar(raiz, { parametros, navegar }) {
         senha.entrada.setAttribute("aria-invalid", "true");
         senha.entrada.focus();
         tremer(senha.entrada);
+      } else if (erro.status === 403 && erro.detalhe?.codigo === "email_nao_verificado") {
+        senha.entrada.value = "";
+        irParaConfirmarEmail(email.entrada.value.trim(), erro.detalhe.reenviado);
       } else if (erro.status === 429) {
         mensagem(avisoSenha, "aviso", textoDeEspera(erro));
       } else {

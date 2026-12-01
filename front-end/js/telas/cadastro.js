@@ -45,7 +45,7 @@ export async function montar(raiz) {
         titulo: "Confira seu e-mail",
         texto: resposta.mensagem,
         destaque: endereco,
-        aviso: el("p", { class: "auth-sub", texto: "Não chegou em alguns minutos? Olhe a caixa de spam. Você já pode entrar enquanto isso." }),
+        aviso: el("p", { class: "auth-sub", texto: "Você só consegue entrar depois de tocar no link. Não chegou em alguns minutos? Olhe a caixa de spam." }),
         acoes: [el("a", { class: "btn btn-primario btn-bloco", href: "#/entrar", texto: "Ir para o login" })],
       });
       cartao.replaceWith(resultado);
